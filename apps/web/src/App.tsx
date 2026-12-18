@@ -19,10 +19,51 @@ import { WalletPanel } from './components/WalletPanel';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
 
+const PATH_TO_SECTION: Record<string, NavSection> = {
+  '/': 'overview',
+  '/billing': 'wallet',
+  '/deployments': 'deployments',
+  '/chat': 'chat',
+  '/ai': 'ai',
+  '/users': 'users',
+  '/settings': 'settings',
+};
+
+const SECTION_TO_PATH: Record<NavSection, string> = {
+  overview: '/',
+  wallet: '/billing',
+  deployments: '/deployments',
+  chat: '/chat',
+  ai: '/ai',
+  users: '/users',
+  settings: '/settings',
+};
+
+function getSectionFromPathname(): NavSection {
+  const path = window.location.pathname.replace(/\/+$/, '') || '/';
+  return PATH_TO_SECTION[path] ?? 'overview';
+}
+
 function AppShell() {
   const { user, loading: authLoading, logout } = useAuth();
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
-  const [activeSection, setActiveSection] = useState<NavSection>('overview');
+  const [activeSection, setActiveSectionState] = useState<NavSection>(getSectionFromPathname);
+
+  const setActiveSection = useCallback((section: NavSection) => {
+    setActiveSectionState(section);
+    const targetPath = SECTION_TO_PATH[section] ?? '/';
+    if (window.location.pathname !== targetPath) {
+      window.history.pushState({}, '', targetPath);
+    }
+  }, []);
+
+  useEffect(() => {
+    const handlePopState = () => {
+      setActiveSectionState(getSectionFromPathname());
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
 
   const [balanceIDR, setBalanceIDR] = useState<number | null>(null);
   const [runningContainers, setRunningContainers] = useState<number>(0);
@@ -33,8 +74,9 @@ function AppShell() {
 
   // Reset active section to overview if role changes or an invalid section is selected.
   useEffect(() => {
+    if (authLoading) return;
     if (!user) {
-      setActiveSection('overview');
+      setActiveSectionState('overview');
       return;
     }
     if (isAdmin && !['overview', 'users', 'settings'].includes(activeSection)) {
@@ -42,7 +84,7 @@ function AppShell() {
     } else if (!isAdmin && activeSection === 'users') {
       setActiveSection('overview');
     }
-  }, [user, isAdmin, activeSection]);
+  }, [authLoading, user, isAdmin, activeSection, setActiveSection]);
 
   const loadUserOverviewData = useCallback(async () => {
     if (!user || user.role === 'admin') {
