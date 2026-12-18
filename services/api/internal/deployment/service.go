@@ -28,6 +28,7 @@ type Service struct {
 	runtime    ContainerRuntime
 	wallet     WalletBiller
 	publicHost string
+	probeHost  string
 	nowFn      func() time.Time
 	probeFn    func(accessURL string) bool
 }
@@ -63,6 +64,10 @@ func defaultHTTPReadinessProbe(accessURL string) bool {
 
 func (s *Service) SetPublicHost(host string) {
 	s.publicHost = strings.TrimSpace(host)
+}
+
+func (s *Service) SetProbeHost(host string) {
+	s.probeHost = strings.TrimSpace(host)
 }
 
 func (s *Service) ListTemplates(ctx context.Context) ([]Template, error) {
@@ -405,8 +410,13 @@ func (s *Service) enrichAccessURL(dep *Deployment) {
 		if s.publicHost != "" {
 			host = s.publicHost
 		}
+		probeHost := host
+		if s.probeHost != "" {
+			probeHost = s.probeHost
+		}
 		publicURL := fmt.Sprintf("http://%s:%d", host, *dep.PublicPort)
-		if s.probeFn != nil && !s.probeFn(publicURL) {
+		probeURL := fmt.Sprintf("http://%s:%d", probeHost, *dep.PublicPort)
+		if s.probeFn != nil && !s.probeFn(probeURL) {
 			dep.Status = StatusStarting
 			dep.AccessURL = ""
 			return

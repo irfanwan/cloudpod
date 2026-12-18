@@ -40,6 +40,7 @@ type Config struct {
 	TurnstileSecretKey string
 
 	DeploymentPublicHost string
+	DeploymentProbeHost  string
 }
 
 // Load reads optional local .env files (without overriding existing OS env vars)
@@ -82,6 +83,7 @@ func Load() (Config, error) {
 		TurnstileSecretKey: getEnv("TURNSTILE_SECRET_KEY", ""),
 
 		DeploymentPublicHost: getEnv("DEPLOYMENT_PUBLIC_HOST", ""),
+		DeploymentProbeHost:  getEnv("DEPLOYMENT_PROBE_HOST", ""),
 	}
 
 	if err := cfg.Validate(); err != nil {

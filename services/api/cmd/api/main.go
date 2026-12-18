@@ -78,6 +78,9 @@ func main() {
 	if cfg.DeploymentPublicHost != "" {
 		deploymentService.SetPublicHost(cfg.DeploymentPublicHost)
 	}
+	if cfg.DeploymentProbeHost != "" {
+		deploymentService.SetProbeHost(cfg.DeploymentProbeHost)
+	}
 
 	var aiProvider marketplace.AIProvider
 	if cfg.AIAPIKey != "" {
