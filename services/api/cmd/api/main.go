@@ -75,6 +75,9 @@ func main() {
 	}
 	deploymentRepo := deployment.NewPostgresRepository(dbPool)
 	deploymentService := deployment.NewService(deploymentRepo, containerRuntime, walletService)
+	if cfg.DeploymentPublicHost != "" {
+		deploymentService.SetPublicHost(cfg.DeploymentPublicHost)
+	}
 
 	var aiProvider marketplace.AIProvider
 	if cfg.AIAPIKey != "" {

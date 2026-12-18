@@ -65,11 +65,14 @@ func (d *DockerRuntime) CreateAndStart(ctx context.Context, spec RuntimeCreateSp
 
 	portSpec := nat.Port(fmt.Sprintf("%d/tcp", spec.InternalPort))
 	exposedPorts := nat.PortSet{portSpec: struct{}{}}
+	hostIP := spec.HostIP
+	if hostIP == "" {
+		hostIP = "127.0.0.1"
+	}
 	portBindings := nat.PortMap{
 		portSpec: []nat.PortBinding{
 			{
-				// Bind strictly to localhost; Docker allocates a free ephemeral host port.
-				HostIP:   "127.0.0.1",
+				HostIP:   hostIP,
 				HostPort: "",
 			},
 		},

@@ -24,11 +24,12 @@ type WalletBiller interface {
 
 // Service orchestrates template allowlist validation, billing, quota enforcement, and Docker lifecycle.
 type Service struct {
-	repo    Repository
-	runtime ContainerRuntime
-	wallet  WalletBiller
-	nowFn   func() time.Time
-	probeFn func(accessURL string) bool
+	repo       Repository
+	runtime    ContainerRuntime
+	wallet     WalletBiller
+	publicHost string
+	nowFn      func() time.Time
+	probeFn    func(accessURL string) bool
 }
 
 func NewService(repo Repository, runtime ContainerRuntime, walletSvc WalletBiller) *Service {
@@ -58,6 +59,10 @@ func defaultHTTPReadinessProbe(accessURL string) bool {
 	}
 	_ = resp.Body.Close()
 	return resp.StatusCode >= 200 && resp.StatusCode < 400
+}
+
+func (s *Service) SetPublicHost(host string) {
+	s.publicHost = strings.TrimSpace(host)
 }
 
 func (s *Service) ListTemplates(ctx context.Context) ([]Template, error) {
@@ -206,6 +211,11 @@ func (s *Service) CreateDeployment(ctx context.Context, userID uuid.UUID, input 
 		}
 	}
 
+	hostIP := "127.0.0.1"
+	if s.publicHost != "" && s.publicHost != "127.0.0.1" && s.publicHost != "localhost" {
+		hostIP = "0.0.0.0"
+	}
+
 	info, err := s.runtime.CreateAndStart(ctx, RuntimeCreateSpec{
 		DeploymentID:  dep.ID,
 		UserID:        userID,
@@ -213,6 +223,7 @@ func (s *Service) CreateDeployment(ctx context.Context, userID uuid.UUID, input 
 		InternalPort:  internalPort,
 		CPULimit:      plan.CPULimit,
 		MemoryLimitMB: plan.MemoryLimitMB,
+		HostIP:        hostIP,
 		Env:           env,
 	})
 	if err != nil {
@@ -390,13 +401,17 @@ func (s *Service) syncRuntimeState(ctx context.Context, dep *Deployment) {
 
 func (s *Service) enrichAccessURL(dep *Deployment) {
 	if dep.Status == StatusRunning && dep.PublicPort != nil && *dep.PublicPort > 0 {
-		url := fmt.Sprintf("http://127.0.0.1:%d", *dep.PublicPort)
-		if s.probeFn != nil && !s.probeFn(url) {
+		host := "127.0.0.1"
+		if s.publicHost != "" {
+			host = s.publicHost
+		}
+		publicURL := fmt.Sprintf("http://%s:%d", host, *dep.PublicPort)
+		if s.probeFn != nil && !s.probeFn(publicURL) {
 			dep.Status = StatusStarting
 			dep.AccessURL = ""
 			return
 		}
-		dep.AccessURL = url
+		dep.AccessURL = publicURL
 	} else {
 		dep.AccessURL = ""
 	}

@@ -208,6 +208,7 @@ type RuntimeCreateSpec struct {
 	InternalPort  int
 	CPULimit      float64
 	MemoryLimitMB int
+	HostIP        string
 	Env           []string
 }
 
