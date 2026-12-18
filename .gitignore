@@ -1,0 +1,36 @@
+# Environment variables & secrets (NEVER commit)
+.env
+.env.local
+.env.*.local
+apps/web/.env
+apps/web/.env.local
+services/api/.env
+
+# Node / Frontend
+node_modules/
+apps/web/node_modules/
+apps/web/dist/
+*.log
+npm-debug.log*
+
+# Go / Backend
+services/api/bin/
+services/api/tmp/
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+coverage.out
+
+# IDE & OS
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db
+
+# Local internal blueprint docs (kept on machine, excluded from GitHub)
+docs/

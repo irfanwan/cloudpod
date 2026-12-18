@@ -1,0 +1,4 @@
+-- Support admin account activation/deactivation.
+
+ALTER TABLE users
+    ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DEFAULT TRUE;
