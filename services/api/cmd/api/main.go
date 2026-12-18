@@ -12,6 +12,7 @@ import (
 
 	"clouddeck/api/internal/admin"
 	"clouddeck/api/internal/auth"
+	"clouddeck/api/internal/cache"
 	"clouddeck/api/internal/config"
 	"clouddeck/api/internal/database"
 	"clouddeck/api/internal/deployment"
@@ -41,6 +42,18 @@ func main() {
 		os.Exit(1)
 	}
 	defer dbPool.Close()
+
+	var redisCache cache.Store
+	if cfg.RedisAddr != "" {
+		rc, err := cache.NewRedisClient(ctx, cfg.RedisAddr)
+		if err != nil {
+			logger.Warn("redis_unavailable_using_fallback", "addr", cfg.RedisAddr, "error", err)
+		} else {
+			defer rc.Close()
+			redisCache = rc
+			logger.Info("redis_connected", "addr", cfg.RedisAddr)
+		}
+	}
 
 	authRepo := auth.NewPostgresRepository(dbPool)
 	authService := auth.NewService(authRepo)
@@ -81,6 +94,9 @@ func main() {
 	if cfg.DeploymentProbeHost != "" {
 		deploymentService.SetProbeHost(cfg.DeploymentProbeHost)
 	}
+	if redisCache != nil {
+		deploymentService.SetCache(redisCache)
+	}
 
 	var aiProvider marketplace.AIProvider
 	if cfg.AIAPIKey != "" {
@@ -90,6 +106,9 @@ func main() {
 	}
 	marketplaceRepo := marketplace.NewPostgresRepository(dbPool)
 	marketplaceService := marketplace.NewService(marketplaceRepo, walletService, aiProvider)
+	if redisCache != nil {
+		marketplaceService.SetCache(redisCache)
+	}
 
 	adminRepo := admin.NewPostgresRepository(dbPool)
 	if cfg.AdminEmail != "" {
@@ -104,6 +123,7 @@ func main() {
 		Addr: addr,
 		Handler: server.NewRouter(cfg, logger, server.Dependencies{
 			DB:                 dbPool,
+			Cache:              redisCache,
 			AuthService:        authService,
 			WalletService:      walletService,
 			PaymentService:     paymentService,

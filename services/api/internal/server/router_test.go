@@ -81,14 +81,14 @@ func (s *stubAuthRepo) RevokeSessionByHash(_ context.Context, tokenHash string, 
 	return nil
 }
 
-func (s *stubAuthRepo) FindOrCreateUserByEmail(_ context.Context, name, email string, _ *string) (auth.User, error) {
+func (s *stubAuthRepo) FindOrCreateUserByEmail(_ context.Context, name, email string, _ *string) (auth.User, bool, error) {
 	if u, ok := s.usersByEmail[email]; ok {
-		return u, nil
+		return u, false, nil
 	}
 	u := auth.User{ID: uuid.New(), Name: name, Email: email, Role: "user", IsActive: true, CreatedAt: time.Now().UTC()}
 	s.usersByEmail[email] = u
 	s.usersByID[u.ID] = u
-	return u, nil
+	return u, true, nil
 }
 
 func (s *stubAuthRepo) CreateEmailOTP(_ context.Context, _, _ string, _ time.Time) error { return nil }

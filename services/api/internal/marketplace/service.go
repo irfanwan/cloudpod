@@ -8,17 +8,25 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 
 	"clouddeck/api/internal/wallet"
 )
 
+// CatalogCache abstracts optional Redis JSON caching for read-heavy AI catalog queries.
+type CatalogCache interface {
+	GetJSON(ctx context.Context, key string, dst any) bool
+	SetJSON(ctx context.Context, key string, val any, ttl time.Duration)
+}
+
 // Service orchestrates AI product catalog, prompt execution, usage recording, and safe wallet billing.
 type Service struct {
 	repo      Repository
 	walletSvc *wallet.Service
 	provider  AIProvider
+	cache     CatalogCache
 }
 
 func NewService(repo Repository, walletSvc *wallet.Service, provider AIProvider) *Service {
@@ -33,8 +41,27 @@ func (s *Service) IntegrationMode() string {
 	return s.provider.Mode()
 }
 
+func (s *Service) SetCache(c CatalogCache) {
+	s.cache = c
+}
+
+const productsCacheKey = "catalog:ai_products:v1"
+
 func (s *Service) ListProducts(ctx context.Context) ([]Product, error) {
-	return s.repo.ListActiveProducts(ctx)
+	if s.cache != nil {
+		var cached []Product
+		if s.cache.GetJSON(ctx, productsCacheKey, &cached) && len(cached) > 0 {
+			return cached, nil
+		}
+	}
+	products, err := s.repo.ListActiveProducts(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if s.cache != nil {
+		s.cache.SetJSON(ctx, productsCacheKey, products, 5*time.Minute)
+	}
+	return products, nil
 }
 
 func (s *Service) ListUsages(ctx context.Context, userID uuid.UUID, limit int) ([]Usage, error) {

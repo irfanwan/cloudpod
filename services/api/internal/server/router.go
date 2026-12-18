@@ -12,6 +12,7 @@ import (
 
 	"clouddeck/api/internal/admin"
 	"clouddeck/api/internal/auth"
+	"clouddeck/api/internal/cache"
 	"clouddeck/api/internal/config"
 	"clouddeck/api/internal/database"
 	"clouddeck/api/internal/deployment"
@@ -38,6 +39,7 @@ type ReadyResponse struct {
 // Dependencies groups services required by HTTP routes.
 type Dependencies struct {
 	DB                 database.Pinger
+	Cache              cache.Store
 	AuthService        *auth.Service
 	WalletService      *wallet.Service
 	PaymentService     *payment.Service
@@ -97,9 +99,18 @@ func NewRouter(cfg config.Config, logger *slog.Logger, deps Dependencies) http.H
 			return
 		}
 
+		checks := map[string]string{"postgres": "ok"}
+		if deps.Cache != nil {
+			if err := deps.Cache.Ping(pingCtx); err != nil {
+				checks["redis"] = "unavailable"
+			} else {
+				checks["redis"] = "ok"
+			}
+		}
+
 		httpx.WriteJSON(w, http.StatusOK, ReadyResponse{
 			Status:    "ready",
-			Checks:    map[string]string{"postgres": "ok"},
+			Checks:    checks,
 			Timestamp: now,
 		})
 	})
@@ -113,7 +124,7 @@ func NewRouter(cfg config.Config, logger *slog.Logger, deps Dependencies) http.H
 
 		if deps.AuthService != nil {
 			authHandler := auth.NewHandler(deps.AuthService, logger, cfg.AppEnv == "production", cfg.FrontendOrigin)
-			authRateLimit := appmw.RateLimitByIP(20, time.Minute)
+			authRateLimit := appmw.RateLimitByIPWithStore(deps.Cache, "auth", 20, time.Minute)
 
 			r.Route("/auth", func(r chi.Router) {
 				r.Get("/providers", authHandler.Providers)
@@ -156,7 +167,7 @@ func NewRouter(cfg config.Config, logger *slog.Logger, deps Dependencies) http.H
 
 				if deps.MarketplaceService != nil {
 					aiHandler := marketplace.NewHandler(deps.MarketplaceService, logger)
-					aiRateLimit := appmw.RateLimitByIP(15, time.Minute)
+					aiRateLimit := appmw.RateLimitByIPWithStore(deps.Cache, "ai", 15, time.Minute)
 					r.Get("/ai/products", aiHandler.ListProducts)
 					r.With(aiRateLimit).Post("/ai/usage", aiHandler.ExecuteUsage)
 					r.Get("/ai/usage", aiHandler.ListUsages)
@@ -185,7 +196,7 @@ func NewRouter(cfg config.Config, logger *slog.Logger, deps Dependencies) http.H
 
 		if deps.MarketplaceService != nil {
 			aiExternalHandler := marketplace.NewHandler(deps.MarketplaceService, logger)
-			aiExternalRateLimit := appmw.RateLimitByIP(20, time.Minute)
+			aiExternalRateLimit := appmw.RateLimitByIPWithStore(deps.Cache, "ai_external", 20, time.Minute)
 			r.With(aiExternalRateLimit).Post("/ai/external/chat", aiExternalHandler.ExecuteExternalAPI)
 		}
 	})

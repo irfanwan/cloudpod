@@ -22,11 +22,18 @@ type WalletBiller interface {
 	Credit(ctx context.Context, input wallet.LedgerMutationInput) (wallet.LedgerMutationResult, error)
 }
 
+// CatalogCache abstracts optional Redis JSON caching for read-heavy template catalog queries.
+type CatalogCache interface {
+	GetJSON(ctx context.Context, key string, dst any) bool
+	SetJSON(ctx context.Context, key string, val any, ttl time.Duration)
+}
+
 // Service orchestrates template allowlist validation, billing, quota enforcement, and Docker lifecycle.
 type Service struct {
 	repo       Repository
 	runtime    ContainerRuntime
 	wallet     WalletBiller
+	cache      CatalogCache
 	publicHost string
 	probeHost  string
 	nowFn      func() time.Time
@@ -70,8 +77,27 @@ func (s *Service) SetProbeHost(host string) {
 	s.probeHost = strings.TrimSpace(host)
 }
 
+func (s *Service) SetCache(c CatalogCache) {
+	s.cache = c
+}
+
+const templatesCacheKey = "catalog:deployment_templates:v1"
+
 func (s *Service) ListTemplates(ctx context.Context) ([]Template, error) {
-	return s.repo.ListActiveTemplates(ctx)
+	if s.cache != nil {
+		var cached []Template
+		if s.cache.GetJSON(ctx, templatesCacheKey, &cached) && len(cached) > 0 {
+			return cached, nil
+		}
+	}
+	templates, err := s.repo.ListActiveTemplates(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if s.cache != nil {
+		s.cache.SetJSON(ctx, templatesCacheKey, templates, 5*time.Minute)
+	}
+	return templates, nil
 }
 
 func (s *Service) ListPlans() []Plan {
