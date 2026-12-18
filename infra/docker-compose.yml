@@ -10,7 +10,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-app_password}
       POSTGRES_DB: ${POSTGRES_DB:-clouddeck}
     ports:
-      # Bind hanya ke localhost agar database tidak terekspos ke jaringan
+      # Bind strictly to localhost so PostgreSQL is not exposed to the network
       - "127.0.0.1:5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
@@ -27,7 +27,7 @@ services:
     restart: unless-stopped
     command: ["redis-server", "--appendonly", "yes", "--maxmemory", "64mb", "--maxmemory-policy", "allkeys-lru"]
     ports:
-      # Bind hanya ke localhost agar Redis tidak terekspos ke jaringan
+      # Bind strictly to localhost so Redis is not exposed to the network
       - "127.0.0.1:6379:6379"
     volumes:
       - redis_data:/data

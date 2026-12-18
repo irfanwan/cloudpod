@@ -177,7 +177,7 @@ func (m *MockAIProvider) Mode() string {
 
 func (m *MockAIProvider) Generate(_ context.Context, model, prompt string) (GenerateResult, error) {
 	return GenerateResult{
-		OutputText:        fmt.Sprintf("[DEMO/MOCK — %s] Prompt diterima (%d karakter). Isi AI_API_KEY di .env backend untuk respons Gemini live.", model, len(prompt)),
+		OutputText:        fmt.Sprintf("[DEMO/MOCK — %s] Prompt received (%d chars). Set AI_API_KEY in backend .env for live Gemini responses.", model, len(prompt)),
 		Units:             int64(len(strings.Fields(prompt)) + 10),
 		ProviderRequestID: "mock_" + uuid.NewString()[:12],
 	}, nil

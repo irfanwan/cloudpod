@@ -253,7 +253,7 @@ async function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
   const response = await fetch(`${API_BASE_URL}${path}`, {
     ...init,
     headers,
-    // Wajib agar browser mengirim & menerima HTTP-only session cookie.
+    // Required so the browser sends and receives HTTP-only session cookies.
     credentials: 'include',
   });
 
@@ -265,7 +265,7 @@ async function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
       if (payload.error?.code) code = payload.error.code;
       if (payload.error?.message) message = payload.error.message;
     } catch {
-      // Abaikan jika response bukan JSON.
+      // Ignore if the response body is not JSON.
     }
     throw new ApiError(response.status, code, message);
   }
