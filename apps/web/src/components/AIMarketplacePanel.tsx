@@ -345,10 +345,6 @@ export function AIMarketplacePanel({ onUsageCompleted }: AIMarketplacePanelProps
             <RefreshCw className={cn('h-3.5 w-3.5', refreshing && 'animate-spin')} />
             {refreshing ? 'Refreshing...' : 'Refresh'}
           </Button>
-          <Button variant="outline" size="sm" onClick={() => openTestModal(newlyCreatedKey ?? undefined)}>
-            <Play className="h-3.5 w-3.5" />
-            Test API
-          </Button>
           <Button
             size="sm"
             onClick={() => {
@@ -547,16 +543,27 @@ export function AIMarketplacePanel({ onUsageCompleted }: AIMarketplacePanelProps
                         {formatDate(k.last_used_at)}
                       </td>
                       <td className="py-3.5 pl-4 pr-6 text-right">
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          className="h-7 px-2.5 text-xs text-destructive hover:bg-destructive/10 hover:text-destructive"
-                          onClick={() => void handleDeleteKey(k)}
-                          disabled={deletingKeyId === k.id}
-                        >
-                          <Trash2 className="h-3 w-3" />
-                          {deletingKeyId === k.id ? 'Revoking...' : 'Revoke'}
-                        </Button>
+                        <div className="flex items-center justify-end gap-2">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="h-7 px-2.5 text-xs"
+                            onClick={() => openTestModal(newlyCreatedKey ?? undefined)}
+                          >
+                            <Play className="h-3 w-3" />
+                            Test
+                          </Button>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="h-7 px-2.5 text-xs text-destructive hover:bg-destructive/10 hover:text-destructive"
+                            onClick={() => void handleDeleteKey(k)}
+                            disabled={deletingKeyId === k.id}
+                          >
+                            <Trash2 className="h-3 w-3" />
+                            {deletingKeyId === k.id ? 'Revoking...' : 'Revoke'}
+                          </Button>
+                        </div>
                       </td>
                     </tr>
                   ))}
