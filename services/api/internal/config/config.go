@@ -41,6 +41,7 @@ type Config struct {
 
 	DeploymentPublicHost string
 	DeploymentProbeHost  string
+	DeploymentBaseDomain string
 }
 
 // Load reads optional local .env files (without overriding existing OS env vars)
@@ -84,6 +85,7 @@ func Load() (Config, error) {
 
 		DeploymentPublicHost: getEnv("DEPLOYMENT_PUBLIC_HOST", ""),
 		DeploymentProbeHost:  getEnv("DEPLOYMENT_PROBE_HOST", ""),
+		DeploymentBaseDomain: strings.ToLower(getEnv("DEPLOYMENT_BASE_DOMAIN", "")),
 	}
 
 	if err := cfg.Validate(); err != nil {

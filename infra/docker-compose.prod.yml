@@ -46,6 +46,7 @@ services:
       DATABASE_URL: postgres://${POSTGRES_USER:-cloudpod}:${POSTGRES_PASSWORD:-cloudpod_secure_pass}@postgres:5432/${POSTGRES_DB:-cloudpod}?sslmode=disable
       REDIS_ADDR: redis:6379
       DEPLOYMENT_PROBE_HOST: host.docker.internal
+      DEPLOYMENT_BASE_DOMAIN: ${APP_DOMAIN:-}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     volumes:

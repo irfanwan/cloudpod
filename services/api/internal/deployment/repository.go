@@ -21,6 +21,7 @@ type Repository interface {
 	UpdateDeploymentStatus(ctx context.Context, id uuid.UUID, status string, stoppedAt *time.Time) (Deployment, error)
 	ListDeploymentsByUser(ctx context.Context, userID uuid.UUID) ([]Deployment, error)
 	FindDeploymentByIDForUser(ctx context.Context, id, userID uuid.UUID) (Deployment, error)
+	FindDeploymentBySubdomain(ctx context.Context, subdomain string) (Deployment, error)
 	DeleteDeploymentByIDForUser(ctx context.Context, id, userID uuid.UUID) error
 }
 
@@ -102,12 +103,12 @@ func (r *PostgresRepository) CountActiveDeploymentsByUser(ctx context.Context, u
 func (r *PostgresRepository) CreateDeployment(ctx context.Context, params CreateDeploymentParams) (Deployment, error) {
 	const query = `
 		INSERT INTO deployments (
-			user_id, template_id, name, status,
+			user_id, template_id, name, subdomain, status,
 			region, plan_slug, plan_name, billing_cycle, price_idr,
 			cpu_limit, memory_limit_mb, internal_port, expires_at
 		)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
-		RETURNING id, user_id, template_id, runtime_id, name, status,
+		VALUES ($1, $2, $3, NULLIF($4, ''), $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+		RETURNING id, user_id, template_id, runtime_id, name, COALESCE(subdomain, ''), status,
 		          region, plan_slug, plan_name, billing_cycle, price_idr,
 		          cpu_limit::float8, memory_limit_mb, internal_port, public_port,
 		          expires_at, created_at, updated_at, stopped_at
@@ -115,11 +116,11 @@ func (r *PostgresRepository) CreateDeployment(ctx context.Context, params Create
 	var d Deployment
 	err := r.pool.QueryRow(
 		ctx, query,
-		params.UserID, params.TemplateID, params.Name, StatusCreating,
+		params.UserID, params.TemplateID, params.Name, params.Subdomain, StatusCreating,
 		params.Region, params.PlanSlug, params.PlanName, params.BillingCycle, params.PriceIDR,
 		params.CPULimit, params.MemoryLimitMB, params.InternalPort, params.ExpiresAt,
 	).Scan(
-		&d.ID, &d.UserID, &d.TemplateID, &d.RuntimeID, &d.Name, &d.Status,
+		&d.ID, &d.UserID, &d.TemplateID, &d.RuntimeID, &d.Name, &d.Subdomain, &d.Status,
 		&d.Region, &d.PlanSlug, &d.PlanName, &d.BillingCycle, &d.PriceIDR,
 		&d.CPULimit, &d.MemoryLimitMB, &d.InternalPort, &d.PublicPort,
 		&d.ExpiresAt, &d.CreatedAt, &d.UpdatedAt, &d.StoppedAt,
@@ -139,14 +140,14 @@ func (r *PostgresRepository) UpdateDeploymentRuntime(ctx context.Context, id uui
 		    stopped_at = CASE WHEN $5 THEN NULL ELSE stopped_at END,
 		    updated_at = NOW()
 		WHERE id = $1
-		RETURNING id, user_id, template_id, runtime_id, name, status,
+		RETURNING id, user_id, template_id, runtime_id, name, COALESCE(subdomain, ''), status,
 		          region, plan_slug, plan_name, billing_cycle, price_idr,
 		          cpu_limit::float8, memory_limit_mb, internal_port, public_port,
 		          expires_at, created_at, updated_at, stopped_at
 	`
 	var d Deployment
 	err := r.pool.QueryRow(ctx, query, id, runtimeID, status, publicPort, status == StatusRunning).Scan(
-		&d.ID, &d.UserID, &d.TemplateID, &d.RuntimeID, &d.Name, &d.Status,
+		&d.ID, &d.UserID, &d.TemplateID, &d.RuntimeID, &d.Name, &d.Subdomain, &d.Status,
 		&d.Region, &d.PlanSlug, &d.PlanName, &d.BillingCycle, &d.PriceIDR,
 		&d.CPULimit, &d.MemoryLimitMB, &d.InternalPort, &d.PublicPort,
 		&d.ExpiresAt, &d.CreatedAt, &d.UpdatedAt, &d.StoppedAt,
@@ -164,14 +165,14 @@ func (r *PostgresRepository) UpdateDeploymentStatus(ctx context.Context, id uuid
 		    stopped_at = COALESCE($3, stopped_at),
 		    updated_at = NOW()
 		WHERE id = $1
-		RETURNING id, user_id, template_id, runtime_id, name, status,
+		RETURNING id, user_id, template_id, runtime_id, name, COALESCE(subdomain, ''), status,
 		          region, plan_slug, plan_name, billing_cycle, price_idr,
 		          cpu_limit::float8, memory_limit_mb, internal_port, public_port,
 		          expires_at, created_at, updated_at, stopped_at
 	`
 	var d Deployment
 	err := r.pool.QueryRow(ctx, query, id, status, stoppedAt).Scan(
-		&d.ID, &d.UserID, &d.TemplateID, &d.RuntimeID, &d.Name, &d.Status,
+		&d.ID, &d.UserID, &d.TemplateID, &d.RuntimeID, &d.Name, &d.Subdomain, &d.Status,
 		&d.Region, &d.PlanSlug, &d.PlanName, &d.BillingCycle, &d.PriceIDR,
 		&d.CPULimit, &d.MemoryLimitMB, &d.InternalPort, &d.PublicPort,
 		&d.ExpiresAt, &d.CreatedAt, &d.UpdatedAt, &d.StoppedAt,
@@ -185,7 +186,7 @@ func (r *PostgresRepository) UpdateDeploymentStatus(ctx context.Context, id uuid
 func (r *PostgresRepository) ListDeploymentsByUser(ctx context.Context, userID uuid.UUID) ([]Deployment, error) {
 	const query = `
 		SELECT d.id, d.user_id, d.template_id, t.slug, t.name,
-		       d.runtime_id, d.name, d.status,
+		       d.runtime_id, d.name, COALESCE(d.subdomain, ''), d.status,
 		       d.region, d.plan_slug, d.plan_name, d.billing_cycle, d.price_idr,
 		       d.cpu_limit::float8, d.memory_limit_mb, d.internal_port, d.public_port,
 		       d.expires_at, d.created_at, d.updated_at, d.stopped_at
@@ -205,7 +206,7 @@ func (r *PostgresRepository) ListDeploymentsByUser(ctx context.Context, userID u
 		var d Deployment
 		if err := rows.Scan(
 			&d.ID, &d.UserID, &d.TemplateID, &d.TemplateSlug, &d.TemplateName,
-			&d.RuntimeID, &d.Name, &d.Status,
+			&d.RuntimeID, &d.Name, &d.Subdomain, &d.Status,
 			&d.Region, &d.PlanSlug, &d.PlanName, &d.BillingCycle, &d.PriceIDR,
 			&d.CPULimit, &d.MemoryLimitMB, &d.InternalPort, &d.PublicPort,
 			&d.ExpiresAt, &d.CreatedAt, &d.UpdatedAt, &d.StoppedAt,
@@ -220,7 +221,7 @@ func (r *PostgresRepository) ListDeploymentsByUser(ctx context.Context, userID u
 func (r *PostgresRepository) FindDeploymentByIDForUser(ctx context.Context, id, userID uuid.UUID) (Deployment, error) {
 	const query = `
 		SELECT d.id, d.user_id, d.template_id, t.slug, t.name,
-		       d.runtime_id, d.name, d.status,
+		       d.runtime_id, d.name, COALESCE(d.subdomain, ''), d.status,
 		       d.region, d.plan_slug, d.plan_name, d.billing_cycle, d.price_idr,
 		       d.cpu_limit::float8, d.memory_limit_mb, d.internal_port, d.public_port,
 		       d.expires_at, d.created_at, d.updated_at, d.stopped_at
@@ -231,7 +232,7 @@ func (r *PostgresRepository) FindDeploymentByIDForUser(ctx context.Context, id, 
 	var d Deployment
 	err := r.pool.QueryRow(ctx, query, id, userID).Scan(
 		&d.ID, &d.UserID, &d.TemplateID, &d.TemplateSlug, &d.TemplateName,
-		&d.RuntimeID, &d.Name, &d.Status,
+		&d.RuntimeID, &d.Name, &d.Subdomain, &d.Status,
 		&d.Region, &d.PlanSlug, &d.PlanName, &d.BillingCycle, &d.PriceIDR,
 		&d.CPULimit, &d.MemoryLimitMB, &d.InternalPort, &d.PublicPort,
 		&d.ExpiresAt, &d.CreatedAt, &d.UpdatedAt, &d.StoppedAt,
@@ -241,6 +242,34 @@ func (r *PostgresRepository) FindDeploymentByIDForUser(ctx context.Context, id, 
 			return Deployment{}, ErrDeploymentNotFound
 		}
 		return Deployment{}, fmt.Errorf("find deployment by id for user: %w", err)
+	}
+	return d, nil
+}
+
+func (r *PostgresRepository) FindDeploymentBySubdomain(ctx context.Context, subdomain string) (Deployment, error) {
+	const query = `
+		SELECT d.id, d.user_id, d.template_id, t.slug, t.name,
+		       d.runtime_id, d.name, COALESCE(d.subdomain, ''), d.status,
+		       d.region, d.plan_slug, d.plan_name, d.billing_cycle, d.price_idr,
+		       d.cpu_limit::float8, d.memory_limit_mb, d.internal_port, d.public_port,
+		       d.expires_at, d.created_at, d.updated_at, d.stopped_at
+		FROM deployments d
+		INNER JOIN deployment_templates t ON t.id = d.template_id
+		WHERE d.subdomain = $1
+	`
+	var d Deployment
+	err := r.pool.QueryRow(ctx, query, subdomain).Scan(
+		&d.ID, &d.UserID, &d.TemplateID, &d.TemplateSlug, &d.TemplateName,
+		&d.RuntimeID, &d.Name, &d.Subdomain, &d.Status,
+		&d.Region, &d.PlanSlug, &d.PlanName, &d.BillingCycle, &d.PriceIDR,
+		&d.CPULimit, &d.MemoryLimitMB, &d.InternalPort, &d.PublicPort,
+		&d.ExpiresAt, &d.CreatedAt, &d.UpdatedAt, &d.StoppedAt,
+	)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return Deployment{}, ErrDeploymentNotFound
+		}
+		return Deployment{}, fmt.Errorf("find deployment by subdomain: %w", err)
 	}
 	return d, nil
 }

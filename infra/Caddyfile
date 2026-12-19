@@ -1,4 +1,17 @@
+{
+	on_demand_tls {
+		ask http://api:8080/internal/caddy/ask
+	}
+}
+
 {$APP_DOMAIN::80} {
 	encode zstd gzip
 	reverse_proxy web:80
+}
+
+*.{$APP_DOMAIN:localhost} {
+	tls {
+		on_demand
+	}
+	reverse_proxy api:8080
 }

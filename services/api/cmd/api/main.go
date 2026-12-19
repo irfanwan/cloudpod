@@ -94,6 +94,9 @@ func main() {
 	if cfg.DeploymentProbeHost != "" {
 		deploymentService.SetProbeHost(cfg.DeploymentProbeHost)
 	}
+	if cfg.DeploymentBaseDomain != "" {
+		deploymentService.SetBaseDomain(cfg.DeploymentBaseDomain)
+	}
 	if redisCache != nil {
 		deploymentService.SetCache(redisCache)
 	}

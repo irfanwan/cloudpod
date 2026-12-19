@@ -158,6 +158,7 @@ type Deployment struct {
 	TemplateName  string     `json:"template_name,omitempty"`
 	RuntimeID     *string    `json:"runtime_id,omitempty"`
 	Name          string     `json:"name"`
+	Subdomain     string     `json:"subdomain,omitempty"`
 	Status        string     `json:"status"`
 	Region        string     `json:"region"`
 	PlanSlug      string     `json:"plan_slug"`
@@ -189,6 +190,7 @@ type CreateDeploymentParams struct {
 	UserID        uuid.UUID
 	TemplateID    uuid.UUID
 	Name          string
+	Subdomain     string
 	Region        string
 	PlanSlug      string
 	PlanName      string

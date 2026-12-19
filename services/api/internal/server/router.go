@@ -52,6 +52,10 @@ type Dependencies struct {
 func NewRouter(cfg config.Config, logger *slog.Logger, deps Dependencies) http.Handler {
 	r := chi.NewRouter()
 
+	if deps.DeploymentService != nil && cfg.DeploymentBaseDomain != "" {
+		r.Use(deployment.SubdomainProxyMiddleware(deps.DeploymentService, cfg.DeploymentBaseDomain))
+	}
+
 	r.Use(chimw.RequestID)
 	r.Use(chimw.RealIP)
 	r.Use(appmw.RecoverJSON(logger))
@@ -114,6 +118,9 @@ func NewRouter(cfg config.Config, logger *slog.Logger, deps Dependencies) http.H
 			Timestamp: now,
 		})
 	})
+
+	// Internal endpoint used by Caddy On-Demand TLS to validate active deployment subdomains.
+	r.Get("/internal/caddy/ask", deployment.CaddyAskHandler(deps.DeploymentService))
 
 	r.Route("/api/v1", func(r chi.Router) {
 		if deps.PaymentService != nil {

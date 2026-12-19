@@ -14,7 +14,10 @@ import (
 	"clouddeck/api/internal/wallet"
 )
 
-var validNamePattern = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9 _-]{1,59}$`)
+var (
+	validNamePattern  = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9 _-]{1,59}$`)
+	nonSlugPattern    = regexp.MustCompile(`[^a-z0-9]+`)
+)
 
 // WalletBiller abstracts atomic wallet debit and refund for paid deployments.
 type WalletBiller interface {
@@ -36,6 +39,7 @@ type Service struct {
 	cache      CatalogCache
 	publicHost string
 	probeHost  string
+	baseDomain string
 	nowFn      func() time.Time
 	probeFn    func(accessURL string) bool
 }
@@ -75,6 +79,43 @@ func (s *Service) SetPublicHost(host string) {
 
 func (s *Service) SetProbeHost(host string) {
 	s.probeHost = strings.TrimSpace(host)
+}
+
+func (s *Service) SetBaseDomain(domain string) {
+	s.baseDomain = NormalizeBaseDomain(domain)
+}
+
+func (s *Service) BaseDomain() string {
+	return s.baseDomain
+}
+
+// NormalizeBaseDomain cleans a configured domain name (e.g. "cloudpod.my.id") and
+// returns "" for non-domain values like ":80" or "localhost".
+func NormalizeBaseDomain(domain string) string {
+	d := strings.TrimSpace(strings.ToLower(domain))
+	d = strings.TrimPrefix(d, "https://")
+	d = strings.TrimPrefix(d, "http://")
+	d = strings.TrimSuffix(d, "/")
+	if d == "" || strings.HasPrefix(d, ":") || d == "localhost" {
+		return ""
+	}
+	return d
+}
+
+func generateSubdomain(name string) string {
+	slug := nonSlugPattern.ReplaceAllString(strings.ToLower(name), "-")
+	slug = strings.Trim(slug, "-")
+	if slug == "" {
+		slug = "app"
+	}
+	if len(slug) > 24 {
+		slug = strings.TrimRight(slug[:24], "-")
+	}
+	if slug == "" {
+		slug = "app"
+	}
+	suffix := strings.ReplaceAll(uuid.NewString(), "-", "")[:4]
+	return slug + "-" + suffix
 }
 
 func (s *Service) SetCache(c CatalogCache) {
@@ -208,10 +249,13 @@ func (s *Service) CreateDeployment(ctx context.Context, userID uuid.UUID, input 
 		})
 	}
 
+	subdomain := generateSubdomain(name)
+
 	dep, err := s.repo.CreateDeployment(ctx, CreateDeploymentParams{
 		UserID:        userID,
 		TemplateID:    tmpl.ID,
 		Name:          name,
+		Subdomain:     subdomain,
 		Region:        region.Code,
 		PlanSlug:      plan.Slug,
 		PlanName:      plan.Name,
@@ -239,6 +283,16 @@ func (s *Service) CreateDeployment(ctx context.Context, userID uuid.UUID, input 
 			"N8N_DIAGNOSTICS_ENABLED=false",
 			"N8N_PERSONALIZATION_ENABLED=false",
 			"GENERIC_TIMEZONE=Asia/Jakarta",
+			"N8N_PROXY_HOPS=1",
+		}
+		if s.baseDomain != "" && dep.Subdomain != "" {
+			fqdn := dep.Subdomain + "." + s.baseDomain
+			env = append(env,
+				"N8N_HOST="+fqdn,
+				"N8N_PROTOCOL=https",
+				"WEBHOOK_URL=https://"+fqdn+"/",
+				"N8N_EDITOR_BASE_URL=https://"+fqdn+"/",
+			)
 		}
 	}
 
@@ -430,6 +484,46 @@ func (s *Service) syncRuntimeState(ctx context.Context, dep *Deployment) {
 	}
 }
 
+// ResolveSubdomainTarget resolves a request host (e.g. "my-n8n-a1b2.cloudpod.my.id")
+// to the internal container HTTP endpoint (e.g. "http://host.docker.internal:32768").
+func (s *Service) ResolveSubdomainTarget(ctx context.Context, host string) (string, bool) {
+	if s.baseDomain == "" {
+		return "", false
+	}
+	cleanHost := stripHostPort(strings.ToLower(strings.TrimSpace(host)))
+	suffix := "." + s.baseDomain
+	if !strings.HasSuffix(cleanHost, suffix) {
+		return "", false
+	}
+	sub := strings.TrimSuffix(cleanHost, suffix)
+	if sub == "" || strings.Contains(sub, ".") {
+		return "", false
+	}
+
+	dep, err := s.repo.FindDeploymentBySubdomain(ctx, sub)
+	if err != nil {
+		return "", false
+	}
+	if (dep.Status != StatusRunning && dep.Status != StatusCreating) || dep.PublicPort == nil || *dep.PublicPort <= 0 {
+		return "", false
+	}
+
+	targetHost := "127.0.0.1"
+	if s.probeHost != "" {
+		targetHost = s.probeHost
+	} else if s.publicHost != "" {
+		targetHost = s.publicHost
+	}
+	return fmt.Sprintf("http://%s:%d", targetHost, *dep.PublicPort), true
+}
+
+func stripHostPort(host string) string {
+	if idx := strings.LastIndex(host, ":"); idx != -1 && !strings.Contains(host[idx:], "]") {
+		return host[:idx]
+	}
+	return host
+}
+
 func (s *Service) enrichAccessURL(dep *Deployment) {
 	if dep.Status == StatusRunning && dep.PublicPort != nil && *dep.PublicPort > 0 {
 		host := "127.0.0.1"
@@ -441,6 +535,9 @@ func (s *Service) enrichAccessURL(dep *Deployment) {
 			probeHost = s.probeHost
 		}
 		publicURL := fmt.Sprintf("http://%s:%d", host, *dep.PublicPort)
+		if s.baseDomain != "" && dep.Subdomain != "" {
+			publicURL = fmt.Sprintf("https://%s.%s", dep.Subdomain, s.baseDomain)
+		}
 		probeURL := fmt.Sprintf("http://%s:%d", probeHost, *dep.PublicPort)
 		if s.probeFn != nil && !s.probeFn(probeURL) {
 			dep.Status = StatusStarting
